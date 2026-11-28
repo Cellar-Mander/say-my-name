@@ -57,14 +57,18 @@ cd SayMyName.Core.Tests && dotnet stryker
 
 `--since:main` limits a local run to your changes like on PRs, but only in a regular clone: in a git worktree Stryker diffs the main checkout instead.
 
-Before merging a Core PR, check the PR run's summary for surviving mutants, which are the faults the tests missed, and for "no coverage" ones, whose line no test reaches. The full HTML and JSON reports are under `StrykerOutput/`, or in the `mutation-report` artifact in CI. `dotnet buildingway mutant-triage` lists them and records what became of each one:
+Before merging a Core PR, check the PR run's summary for surviving mutants, which are the faults the tests missed, and for "no coverage" ones, whose line no test reaches. The full HTML and JSON reports are under `StrykerOutput/`, or in the `mutation-report` artifact in CI. `dotnet buildingway mutant-triage` lists them and records what became of each one.
+
+Take full runs from CI rather than your machine, where a full run can take most of the memory: the before report from the nightly Mutation run on `main`, and the after report from your PR's run with the `mutation` label. Locally, rerun one file at a time:
 
 ```bash
-dotnet buildingway mutant-triage run before        # full run, kept as "before"
+gh run download RUN_ID -n mutation-report -D ../mutation-before   # the nightly run, before your change
+dotnet buildingway mutant-triage snapshot before ../mutation-before/mutation-report.json
 dotnet buildingway mutant-triage list --context 3  # survivors and no-coverage mutants, each with a KEY
-dotnet buildingway mutant-triage rerun SayMyName.Core/NameMatcher.cs
+dotnet buildingway mutant-triage rerun SayMyName.Core/NameMatcher.cs   # one file's mutants, locally
 dotnet buildingway mutant-triage record KEY killed # or suppressed, follow-up or spec, with --note
-dotnet buildingway mutant-triage run after
+gh run download RUN_ID -n mutation-report -D ../mutation-after    # your PR's full run
+dotnet buildingway mutant-triage snapshot after ../mutation-after/mutation-report.json
 dotnet buildingway mutant-triage diff before after
 dotnet buildingway mutant-triage summary before after   # outcome table for the PR description
 ```
@@ -79,12 +83,16 @@ spec=docs/design.md
 
 Triage each one:
 
-1. **Look for an input that tells the mutant apart from the code.** Read the mutant's change and think of an input on which the two give different results. Add it as a plain example test, as a new `InlineData` row where one fits; a throwaway script may try many inputs, but commit only the one that kills the mutant. For a no-coverage mutant, first write a test that reaches its line. Confirm the kill on that file alone: `dotnet buildingway mutant-triage rerun SayMyName.Core/NameMatcher.cs` (or `dotnet stryker --mutate "**/NameMatcher.cs"`).
-2. **No such input means the mutant is probably equivalent.** That can't be proven in general, so say why in a suppression just before the code, naming only the mutator involved: `// Stryker disable once Equality : words are never empty, so space is never 0`. The reviewer confirms each reason.
-3. **Check the behaviour against [the design](docs/design.md):**
+1. **First ask whether the mutated code is needed.** If deleting or simplifying it (the mutant's own change, a removed branch, a dropped condition) still meets [the design](docs/design.md) and its callers, simplify the code instead of adding a test: less code beats a test that pins code nobody needs. Record it as `killed` if the mutant goes with the code, or `follow-up` with a task ref if the change is too big for this PR.
+2. **Otherwise look for an input that tells the mutant apart from the code.** Read the mutant's change and think of an input on which the two give different results. Add it as a plain example test, as a new `InlineData` row where one fits; a throwaway script may try many inputs, but commit only the one that kills the mutant. For a no-coverage mutant, first write a test that reaches its line. Two pitfalls:
+   - A shared static fixture is built before Stryker switches the mutant on, so a test of constructor defaults or initialisers needs a fresh instance.
+   - A test that pins behaviour the code already had passes against the reverted product too, so mark it for revert-check: `revert-check: not revert-sensitive (kills a surviving mutant: pins existing behaviour)`.
+3. **Confirm the kill** on that file alone: `dotnet buildingway mutant-triage rerun SayMyName.Core/NameMatcher.cs`. The new test should also kill something no other test kills. To check, rerun the file without the bail (`cd SayMyName.Core.Tests && dotnet stryker --mutate "**/NameMatcher.cs" --disable-bail`) and read the tests listed under `killedBy` in its JSON report. If every mutant it kills has another killer, fold its input into that test, or drop it.
+4. **No such input means the mutant is probably equivalent.** That can't be proven in general, so say why in a suppression just before the code, naming only the mutator involved: `// Stryker disable once Equality : words are never empty, so space is never 0`. The reviewer confirms each reason.
+5. **Check the behaviour against [the design](docs/design.md):**
    - stated there: a real gap, so the test stays;
-   - not stated and not important, such as which way an exact rounding boundary falls: suppress it, or, where the mutant shows the code is redundant, simplify it in a follow-up task;
-   - not stated but maybe important: ask in a PR comment.
+   - not stated and not important, such as which way an exact rounding boundary falls: suppress it, or, where the mutant shows the code is redundant, simplify it (step 1) or add a follow-up task;
+   - not stated but maybe important: ask in a PR comment with a table of inputs and today's result, keep a test pinning today's behaviour meanwhile, and record it as `spec` with the comment's link.
 
 A suppression covers every mutant of that kind in the code that follows it, so keep it narrow:
 
@@ -154,6 +162,15 @@ One-time setup:
 `/saymyname` (or the plugin installer's buttons) opens the settings window. `/xllog` shows the plugin log, which starts with the loaded build's commit, e.g. `Say My Name 0.0.0.1+60d7b0d… loaded`.
 
 [docs/smoke-test.md](docs/smoke-test.md) is the in-game checklist, and describes `/saymyname inject`, which fakes chat lines from other players when loaded as a dev plugin.
+
+## Translations
+
+Say My Name is English-only for now, and translations are welcome. [Open an issue](https://github.com/Cellar-Mander/say-my-name/issues) naming the language you can help with. Two parts need it:
+
+- **The text you see:** the settings window and the plugin's description in `/xlplugins`.
+- **The You trigger's words:** the language's words for "you" that a player would write in chat, like the English list in `SayMyName.Core/YouWords.cs`. If the language has none, as in Japanese, say so too.
+
+A native speaker's translation is best. Machine translations are fine as a start if they're marked as such, so a native speaker can correct them later.
 
 ## Releasing
 
