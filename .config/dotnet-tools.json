@@ -3,14 +3,14 @@
   "isRoot": true,
   "tools": {
     "dotnet-stryker": {
-      "version": "5.0.0",
+      "version": "5.1.0",
       "commands": [
         "dotnet-stryker"
       ],
       "rollForward": false
     },
     "buildingway.tools": {
-      "version": "0.2.0",
+      "version": "0.4.0",
       "commands": [
         "buildingway"
       ],
