@@ -48,7 +48,7 @@ dotnet test SayMyName.Core.Tests
 
 CI runs these tests on Linux for pushes and PRs to `main`.
 
-Mutation testing checks whether those tests would catch plausible faults: [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/) makes small changes to `SayMyName.Core` and reruns the tests against each one. It runs in full on demand. It also runs on every PR that touches `SayMyName.Core` or its tests, but only on mutants in code or tests the PR changed; label the PR `mutation` for a full run, e.g. when it deletes tests. It is advisory only, with no score threshold. Take full runs from CI (below). To run Stryker locally, go through `dotnet buildingway stryker`, which caps its runners and memory to fit the machine so a runaway mutant can't freeze it, and takes the same arguments as `dotnet stryker`:
+Mutation testing checks whether those tests would catch plausible faults: [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/) makes small changes to `SayMyName.Core` and reruns the tests against each one. It runs in full on demand. It also runs on every PR that touches `SayMyName.Core` or its tests, but only on mutants in code or tests the PR changed; label the PR `mutation` for a full run, e.g. when it deletes tests. It is advisory only, with no score threshold. Take the before and after reports for triage from CI (below). To run Stryker locally, go through `dotnet buildingway stryker`, which caps its runners and memory to fit the machine so a runaway mutant can't freeze it, and takes the same arguments as `dotnet stryker`:
 
 ```bash
 dotnet tool restore
@@ -59,7 +59,7 @@ cd SayMyName.Core.Tests && dotnet buildingway stryker --mutate "**/NameMatcher.c
 
 Before merging a Core PR, check the PR run's summary for surviving mutants, which are the faults the tests missed, and for "no coverage" ones, whose line no test reaches. The full HTML and JSON reports are under `StrykerOutput/`, or in the `mutation-report` artifact in CI. `dotnet buildingway mutant-triage` lists them and records what became of each one.
 
-Take full runs from CI rather than your machine, where a full run can take most of the memory: the before report from the nightly Mutation run on `main`, and the after report from your PR's run with the `mutation` label. Locally, rerun one file at a time:
+Take the before and after reports from CI: the before report from the nightly Mutation run on `main`, and the after report from your PR's run with the `mutation` label. The one full run to make locally is the run without the bail, for judging which tests to drop ([below](#when-to-add-or-drop-a-test)). Otherwise, locally, rerun one file at a time:
 
 ```bash
 gh run download RUN_ID -n mutation-report -D ../mutation-before   # the nightly run, before your change
