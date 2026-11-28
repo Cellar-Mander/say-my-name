@@ -44,7 +44,7 @@ Using another chat plugin and something looks wrong? [Open an issue](https://git
 
 - This is a third-party plugin. The Dalamud team has not reviewed it, which is why Dalamud warns you when you add a custom repository.
 - Everything happens on your computer. The plugin reads chat as it arrives and sends nothing anywhere.
-- Parts of this plugin were written with the help of AI coding tools. Every change is reviewed, tested and released by the author.
+- [AI-DECLARATION.md](AI-DECLARATION.md) details what the AI did and what the author did.
 
 ## Feedback
 
