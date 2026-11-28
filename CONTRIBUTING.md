@@ -48,11 +48,11 @@ dotnet test SayMyName.Core.Tests
 
 CI runs these tests on Linux for pushes and PRs to `main`.
 
-Mutation testing checks whether those tests would catch plausible faults: [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/) makes small changes to `SayMyName.Core` and reruns the tests against each one. It runs in full on demand. It also runs on every PR that touches `SayMyName.Core` or its tests, but only on mutants in code or tests the PR changed; label the PR `mutation` for a full run, e.g. when it deletes tests. It is advisory only, with no score threshold. To run it locally (about a minute and a half):
+Mutation testing checks whether those tests would catch plausible faults: [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/) makes small changes to `SayMyName.Core` and reruns the tests against each one. It runs in full on demand. It also runs on every PR that touches `SayMyName.Core` or its tests, but only on mutants in code or tests the PR changed; label the PR `mutation` for a full run, e.g. when it deletes tests. It is advisory only, with no score threshold. Take full runs from CI (below). To run Stryker locally, go through `dotnet buildingway stryker`, which caps its runners and memory to fit the machine so a runaway mutant can't freeze it, and takes the same arguments as `dotnet stryker`:
 
 ```bash
 dotnet tool restore
-cd SayMyName.Core.Tests && dotnet stryker
+cd SayMyName.Core.Tests && dotnet buildingway stryker --mutate "**/NameMatcher.cs"
 ```
 
 `--since:main` limits a local run to your changes like on PRs, but only in a regular clone: in a git worktree Stryker diffs the main checkout instead.
@@ -76,8 +76,8 @@ dotnet buildingway mutant-triage summary before after   # outcome table for the 
 It reads its commands from `.claude/checks` (key=value):
 
 ```
-mutation_run=cd SayMyName.Core.Tests && dotnet stryker
-mutation_rerun=cd SayMyName.Core.Tests && dotnet stryker --mutate "**/{name}"
+mutation_run=cd SayMyName.Core.Tests && dotnet buildingway stryker
+mutation_rerun=cd SayMyName.Core.Tests && dotnet buildingway stryker --mutate "**/{name}"
 spec=docs/design.md
 ```
 
@@ -87,7 +87,7 @@ Triage each one:
 2. **Otherwise look for an input that tells the mutant apart from the code.** Read the mutant's change and think of an input on which the two give different results. Add it as a plain example test, as a new `InlineData` row where one fits; a throwaway script may try many inputs, but commit only the one that kills the mutant. For a no-coverage mutant, first write a test that reaches its line. Two pitfalls:
    - A shared static fixture is built before Stryker switches the mutant on, so a test of constructor defaults or initialisers needs a fresh instance.
    - A test that pins behaviour the code already had passes against the reverted product too, so mark it for revert-check: `revert-check: not revert-sensitive (kills a surviving mutant: pins existing behaviour)`.
-3. **Confirm the kill** on that file alone: `dotnet buildingway mutant-triage rerun SayMyName.Core/NameMatcher.cs`. The new test should also kill something no other test kills. To check, rerun the file without the bail (`cd SayMyName.Core.Tests && dotnet stryker --mutate "**/NameMatcher.cs" --disable-bail`) and read the tests listed under `killedBy` in its JSON report. If every mutant it kills has another killer, fold its input into that test, or drop it.
+3. **Confirm the kill** on that file alone: `dotnet buildingway mutant-triage rerun SayMyName.Core/NameMatcher.cs`, which names the test that killed each mutant. The new test should also kill something no other test kills, which a run with Stryker's bail can't show: it stops at the first killer of each mutant. So rerun the file without the bail (`cd SayMyName.Core.Tests && dotnet buildingway stryker --mutate "**/NameMatcher.cs" --disable-bail`), then `dotnet buildingway mutant-triage redundant --test NewTestName` on that report. If every mutant the test kills has another killer, fold its input into that test, or drop it.
 4. **No such input means the mutant is probably equivalent.** That can't be proven in general, so say why in a suppression just before the code, naming only the mutator involved: `// Stryker disable once Equality : words are never empty, so space is never 0`. The reviewer confirms each reason.
 5. **Check the behaviour against [the design](docs/design.md):**
    - stated there: a real gap, so the test stays;
@@ -110,10 +110,11 @@ Drop a test when every mutant it kills is also killed by another test, and anoth
 Judge drops on a full run without Stryker's bail. With the bail, Stryker stops at the first test that kills each mutant, so the report lists only some of the tests that would:
 
 ```bash
-cd SayMyName.Core.Tests && dotnet stryker --disable-bail
+cd SayMyName.Core.Tests && dotnet buildingway stryker --disable-bail
+dotnet buildingway mutant-triage redundant   # tests that kill no mutant, or nothing another test doesn't
 ```
 
-Its JSON report under `StrykerOutput/` lists the tests that killed each mutant (`killedBy`). CI's full runs keep the bail, so their reports can't show which tests are redundant.
+`redundant` reads the tests that killed each mutant (`killedBy`) from the run's JSON report under `StrykerOutput/`. CI's full runs keep the bail, so their reports can't show which tests are redundant; this full run is the one to make locally.
 
 ## Per-frame code
 
