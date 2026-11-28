@@ -1,46 +1,35 @@
 ---
-version: "0.1.2"
-# FILL IN each level with one of: none, hint, assist, pair, copilot, auto.
-# `level` must be the highest of the process levels. A process left out counts as none.
-level:
+version: 0.1.2
+level: auto
 processes:
-  design:
-  implementation:
-  testing:
-  documentation:
-  review:
-  deployment:
+  design: copilot
+  implementation: auto
+  testing: pair
+  documentation: copilot
+  review: copilot
+  deployment: copilot
 ---
-
-<!--
-Before publishing:
-- Fill in every level above and every "FILL IN" below, then delete this comment.
-- The D17 policy says AI disclosures must be human-written (https://dalamud.dev/plugin-publishing/ai-policy).
-  Everything outside the FILL IN sections was drafted by Claude from facts in the repo, so rewrite it in
-  your own words, or check that you'd stand behind it as written.
--->
-
 This format is based on [AI-DECLARATION.md](https://ai-declaration.md/en/0.1.2/).
-
 ## Notes
-
-- Developed with Claude Code (Anthropic). Commits it co-wrote end with a `Co-Authored-By: Claude …` trailer, so `git log --grep="Co-Authored-By: Claude"` lists them.
-- What the AI did: _FILL IN, specifically. For example, which kinds of work (features, tests, refactors, docs, CI) and how much of each._
-- What I did: _FILL IN. For example, the design and spec, deciding what to build, reviewing each change, testing in game, releasing._
+- Code written with Claude Code. Most commits it made (excepting merge commits) have `Co-Authored-By: Claude …` tagged onto them.
+- What the AI did: Wrote the code, unit tests, build framework, autos and smokes, logged changes to the design brief used as part of review and mutant triage.
+- What I did: Wrote the initial specifications, designed the prototype, set task requirements, chose the gates the agent needed to pass for the work to be considered complete, reviewed the code output while refining the gates, ran the smoke tests in-game.
 - How I check its output:
-  - The game-independent logic (matching, highlighting, cooldowns, settings) lives in `SayMyName.Core`, which has no Dalamud reference. Its tests in `SayMyName.Core.Tests` run in CI on every PR.
-  - Mutation testing (Stryker.NET) checks whether those tests would catch plausible faults: it runs on every PR that changes Core and in full every night.
-  - When the plugin is loaded as a dev plugin, it registers in-game self-tests with Dalamud's self-test registry, and [docs/smoke-test.md](docs/smoke-test.md) is the manual in-game checklist.
-  - _FILL IN anything else you do, such as reading every diff before merging._
-- Understanding and maintenance: _FILL IN in your own words: how well you know the code, and how you'd fix it after a game patch without AI._
-- Assets: _FILL IN who made the icon (`SayMyName/images/icon.png`). If any asset is AI-generated, say so here and in the plugin's description._
-- Translations: the plugin is English-only for now. _FILL IN once localisation lands: how the translations were made, and that corrections from native speakers are welcome._
+  1. The game-independent logic (matching, highlighting, cooldowns, settings) lives in `SayMyName.Core`, which has no Dalamud reference. Its unit tests in `SayMyName.Core.Tests` run in CI on every PR.
+  2. Mutation testing (Stryker.NET) checks whether the unit tests would catch plausible faults: changed files run through Stryker on every PR that changes Core, favouring mutant kill methods that reduce code complexity rather than introducing new tests or exclusions from checks.
+  3. When the plugin is loaded as a dev plugin, it registers in-game self-tests with Dalamud's self-test registry, and [docs/smoke-test.md](docs/smoke-test.md) is the manual in-game checklist run through on relevant changes and kept up to date with said changes.
+  4. Revert product code and rerun the related unit tests to determine if tests guard the change.
+  5. CI runs actionlint and zizmor to lint GitHub Actions changes.
+- Understanding and maintenance: Given a couple of decades working in software dev, yes I'm confident I could debug, triage, and fix anything that I needed to if LLMs disappeared tomorrow.
+- Assets: I made the plugin icon myself in Krita, and the font in it is Chilanka.
+- Translations: the plugin is English-only for now, though community sourced translations are welcome.
 
 ## Where the plugin touches the game
 
 For reviewers, a map of what to look at most closely:
-
-- Chat is read through `IChatGui` events (`TextAlert`, `TargetedAlert`). Matched words are coloured by rewriting the message's text before the game shows it (`ChatHighlighter`).
-- Inactive chat tabs are coloured from an `IAddonLifecycle` PreDraw listener on the chat log, which sets the tab name colour the game would otherwise animate (`TabHighlighter`).
-- The alert sound is the game's own chat sound effect, played through `UIGlobals.PlaySoundEffect` and scaled in volume (`AlertSound`).
-- There are no hooks, no signatures and no network access.
+- Chat is read from `IChatGui` events (`TextAlert`, `TargetedAlert`). Matched words are coloured by replacing the message's SeString in `CheckMessageHandled`, before the game shows it (`ChatHighlighter`).
+- Targeting is read from `IObjectTable` (`TargetedAlert`).
+- Inactive chat tabs are coloured from an `IAddonLifecycle` `PreDraw` listener on the chat log, which writes the tab's `ButtonTextNode->TextColor` directly. Chat log number array is read for the tabs' message counts (`TabHighlighter`).
+- The alert sound is taken from game sound effects, played through `UIGlobals.PlaySoundEffect`, then volume controlled with `SoundData.Volume` (`AlertSound`).
+- The self-test (`TestHarness*.cs`) only switches on when the plugin is loaded as a dev plugin. It prints fake chat lines and colours tabs to test the alerts.
+- The plugin uses no hooks, no signatures, no network access and no IPC.
