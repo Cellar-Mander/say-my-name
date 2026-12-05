@@ -68,6 +68,44 @@ public class PerFrameAllocationTests
         return onFade;
     }
 
+    [Fact]
+    public void TargetedDecisionDoesNotAllocatePerLine()
+    {
+        // Not per frame, but a busy area can bring several chat lines a frame, and each goes through Decide
+        var config = new TestConfiguration();
+        config.Normalize();
+
+        AssertNoAllocation(() => SimulateChatLines(config));
+    }
+
+    // As TargetedAlert's GameLine: a struct, so passing it to Decide must not box it
+    private struct ChatLine(string text, bool targetsYou, bool isYourTarget) : ITargetedLine
+    {
+        public readonly bool FromYou => false;
+        public readonly string Text => text;
+        public readonly bool SenderTargetsYou() => targetsYou;
+        public readonly bool SenderIsYourTarget(bool targetingYou) => isYourTarget;
+    }
+
+    // Alternates a 'you' line from someone targeting you (You) with one from your target without a 'you' word
+    // (Target Speaks), so both triggers' branches run
+    private static int SimulateChatLines(ConfigurationBase config)
+    {
+        var alerts = 0;
+        for (var i = 0; i < Frames; i++)
+        {
+            var line = i % 2 == 0 ? new ChatLine("thank you", targetsYou: true, isYourTarget: false) : new ChatLine("hello", targetsYou: false, isYourTarget: true);
+            if (TargetedRules.Decide(config, tabsEnabled: true, ChatChannel.Say, ref line) is { Sound: true })
+            {
+                alerts++;
+            }
+        }
+
+        return alerts;
+    }
+
+    private sealed class TestConfiguration : ConfigurationBase;
+
     private static void AssertNoAllocation(Func<int> runFrames)
     {
         for (var i = 0; i < WarmUpRuns; i++)
