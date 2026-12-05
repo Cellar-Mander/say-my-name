@@ -202,22 +202,6 @@ public class ConfigurationRoundTripTests
     }
 
     [Fact]
-    public void ListsSavedForEveryCharacterByEarlierReleasesAreDiscarded()
-    {
-        var json = JsonConvert.SerializeObject(Fresh(), DalamudSettings);
-        var edited = json.Replace("\"Characters\":", "\"Nicknames\":\"OldZuzu\",\"CustomWords\":\"OldRaid\",\"Characters\":", StringComparison.Ordinal);
-        Assert.NotEqual(json, edited);
-
-        var loaded = JsonConvert.DeserializeObject<ConfigurationBase>(edited, DalamudSettings)!;
-        loaded.Normalize();
-
-        Assert.Empty(loaded.Characters);
-        var saved = JsonConvert.SerializeObject(loaded, DalamudSettings);
-        Assert.DoesNotContain("OldZuzu", saved, StringComparison.Ordinal);
-        Assert.DoesNotContain("OldRaid", saved, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void SavedNullListsLoadEmptyAndEntriesWithNoCharacterAreDropped()
     {
         var config = Fresh();

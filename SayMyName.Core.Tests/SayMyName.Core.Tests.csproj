@@ -23,6 +23,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- A settings file as each release saved it; see SavedConfigTests -->
+    <None Include="SavedConfigs\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\SayMyName.Core\SayMyName.Core.csproj" />
   </ItemGroup>
 
