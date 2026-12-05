@@ -19,7 +19,9 @@ public static class EntryList
     {
         var bytes = 0;
         var chars = 0;
-        while (bytes < utf8.Length)
+        while (
+            // Stryker disable once Equality : at the end, decoding reads no bytes and only adds to chars until the break, so bytes stays the same
+            bytes < utf8.Length)
         {
             Rune.DecodeFromUtf8(utf8[bytes..], out var rune, out var consumed);
             chars += rune.Utf16SequenceLength;

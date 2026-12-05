@@ -15,6 +15,11 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" PrivateAssets="all" ExcludeAssets="runtime" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The tests read NameMatcher's step count -->
+    <InternalsVisibleTo Include="SayMyName.Core.Tests" />
+  </ItemGroup>
+
   <Import Project="Sdk.targets" Sdk="Buildingway.Build" Condition="'$(IsPlogonBuild)' != 'True'" />
 
 </Project>

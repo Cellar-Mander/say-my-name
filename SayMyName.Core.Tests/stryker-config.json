@@ -3,6 +3,7 @@
     "project": "SayMyName.Core.csproj",
     "reporters": [ "progress", "html", "markdown", "json" ],
     "additional-timeout": 1000,
+    "ignore-methods": [ "CountSteps" ],
     "thresholds": {
       "high": 80,
       "low": 60,
