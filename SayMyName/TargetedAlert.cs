@@ -50,8 +50,6 @@ public sealed class TargetedAlert : IDisposable
         Plugin.ChatGui.ChatMessageUnhandled -= OnChatMessage;
     }
 
-    private bool Listening(TriggerKind kind, ChatChannel channel) => (configuration.PlaySound || tabs.Enabled) && TriggerListens(kind, channel);
-
     private bool TriggerListens(TriggerKind kind, ChatChannel channel) => Triggers.Listens(kind, configuration.Triggers[kind], channel);
 
     // The sound waits until a tab is known to show the emote's line
@@ -79,42 +77,46 @@ public sealed class TargetedAlert : IDisposable
             return;
         }
 
-        // Emote and You listen on channels the other can't use, so the channel says which of them this is
-        var emote = channel == ChatChannel.StandardEmote;
-        var kind = emote ? TriggerKind.Emote : TriggerKind.You;
-        var targeted = Listening(kind, channel);
-        // Sound only: a target speaking colours no words and no tabs
-        var targetSpeaks = configuration.PlaySound && TriggerListens(TriggerKind.TargetSpeaks, channel);
-        if (!targeted && !targetSpeaks)
+        var line = new GameLine(this, message);
+        if (TargetedRules.Decide(configuration, tabs.Enabled, channel, ref line) is not { } outcome)
         {
             return;
         }
-
-        var fromYou = ChatLines.IsFromYou(message, Plugin.PlayerState.CharacterName);
-        var text = message.Message.TextValue;
-        // A standard emote is used on the emoter's target; the game leaves the line's target kind unset
-        var matched = targeted && !fromYou && (emote || YouWords.IsMatch(text)) && SenderTargetsYou(message);
-        var targetSpoke = targetSpeaks && !fromYou && SenderIsYourTarget(message, configuration.TargetSpeaksOnlyTargetingYou);
 
         if (Plugin.Log.MinimumLogLevel <= LogEventLevel.Verbose)
         {
-            Plugin.Log.Verbose($"{kind}/TargetSpeaks trigger: {channel} source={message.SourceKind} target={message.TargetKind} " +
-                $"sender={ChatLines.Escape(message.Sender.TextValue)} fromYou={fromYou} matched={matched} targetSpoke={targetSpoke} text={ChatLines.Escape(text)}");
+            Plugin.Log.Verbose($"{outcome.Kind}/TargetSpeaks trigger: {channel} source={message.SourceKind} target={message.TargetKind} " +
+                $"sender={ChatLines.Escape(message.Sender.TextValue)} fromYou={outcome.FromYou} matched={outcome.Matched} " +
+                $"targetSpoke={outcome.TargetSpoke} text={ChatLines.Escape(line.Text)}");
         }
 
-        if (matched && emote)
+        if (outcome.WaitsForShown)
         {
             AlertForEmote();
-            return;
         }
-        if (matched || targetSpoke)
+        if (outcome.Sound)
         {
             sound.Alert();
         }
-        if (matched)
+        if (outcome.Tabs)
         {
             tabs.Alert();
         }
+    }
+
+    // Answers the rules' questions about a line from the game, only when asked
+    private struct GameLine(TargetedAlert alert, IChatMessage message) : ITargetedLine
+    {
+        // Built from the message's payloads on first use, then kept for the log
+        private string? text;
+
+        public readonly bool FromYou => ChatLines.IsFromYou(message, Plugin.PlayerState.CharacterName);
+
+        public string Text => text ??= message.Message.TextValue;
+
+        public readonly bool SenderTargetsYou() => alert.SenderTargetsYou(message);
+
+        public readonly bool SenderIsYourTarget(bool targetingYou) => alert.SenderIsYourTarget(message, targetingYou);
     }
 
     // Colours the 'you' words of a line from someone targeting you, or of an emote at you

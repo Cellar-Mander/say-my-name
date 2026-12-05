@@ -418,6 +418,16 @@ public class NameMatcherTests
         Assert.True(new NameMatcher(name, caseSensitive: true).IsMatch(text));
     }
 
+    [Theory]
+    // Two letters are the shortest name that can be spelled out
+    [InlineData("A-L")]
+    [InlineData("a l")]
+    public void TwoLetterNameSpelledOutMatches(string text)
+    {
+        // revert-check: not revert-sensitive (kills a surviving mutant: pins behaviour the code already had)
+        Assert.True(new NameMatcher("Al Smith", caseSensitive: true).IsMatch(text));
+    }
+
     [Fact]
     public void CaseInsensitiveMatchesStretchesInAnyCase()
     {

@@ -120,7 +120,7 @@ dotnet buildingway mutant-triage redundant   # tests that kill no mutant, or not
 
 Code that runs on every frame, such as a window's `Draw` or an addon `PreDraw` listener, must not allocate: the garbage collector pauses to clean up after it, and the pauses show up as hitches in the game. LINQ, string interpolation, lambdas that capture variables, boxing and `new` of a class all allocate.
 
-Keep the per-frame logic in `SayMyName.Core`, with the Dalamud side only passing values in and drawing the result, as `ConfigWindow` does with `SaveDebouncer` and `TabHighlighter` with `TabPulse`. There a test can check it allocates nothing on Linux CI: add a case to `PerFrameAllocationTests` that runs the method for many frames, as `SaveDebouncerDoesNotAllocatePerFrame` does. Run the frames through a path that reaches each branch, or an allocation in the branch it skips goes unnoticed.
+Keep the per-frame logic in `SayMyName.Core`, with the Dalamud side only passing values in and drawing the result, as `ConfigWindow` does with `SaveDebouncer` and `TabHighlighter` with `TabPulse`. There a test can check it allocates nothing on Linux CI: add a case to `PerFrameAllocationTests` that runs the method for many frames, as `SaveDebouncerDoesNotAllocatePerFrame` does. Run the frames through a path that reaches each branch, or an allocation in the branch it skips goes unnoticed. The test measures up to three runs and passes on the first that allocates nothing, so a stray allocation by the runtime doesn't fail it; the cost is that code which allocates only now and then (a buffer that grows by doubling, a cache that refills) can pass, so keep such code out of the per-frame path.
 
 ## Checking workflows
 
