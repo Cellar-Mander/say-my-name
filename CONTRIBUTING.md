@@ -99,7 +99,7 @@ A suppression covers every mutant of that kind in the code that follows it, so k
 - Before a statement, it covers the whole statement, and for an `if`, a loop or a member, everything inside. Before a condition on its own line it covers only that condition (see `NameMatcher.Find`). It also covers the condition's other mutants of that kind, such as `<` turned into `>`; the tests still catch those faults, but Stryker no longer checks that they do.
 - Diff a full run's report against one from before the change with `mutant-triage diff before after`: a suppression should turn only the intended survivors, and that condition's other mutants of the same kind, into Ignored. It lists every mutant the tests caught before that is now ignored; confirm a condition's own with `record KEY suppressed --note <why>`, and narrow the comment for any other.
 
-`stryker-config.json` sets no ignore rules: Core has no logging, exceptions or message text, and its `ToString` calls save channels by name, so they have to be mutated like any other code.
+`stryker-config.json` sets one ignore rule, for `NameMatcher.CountSteps`, whose count only measures work for `MatchScalingTests`. Otherwise Core has no logging, exceptions or message text, and its `ToString` calls save channels by name, so they have to be mutated like any other code.
 
 ### When to add or drop a test
 
@@ -121,6 +121,8 @@ dotnet buildingway mutant-triage redundant   # tests that kill no mutant, or not
 Code that runs on every frame, such as a window's `Draw` or an addon `PreDraw` listener, must not allocate: the garbage collector pauses to clean up after it, and the pauses show up as hitches in the game. LINQ, string interpolation, lambdas that capture variables, boxing and `new` of a class all allocate.
 
 Keep the per-frame logic in `SayMyName.Core`, with the Dalamud side only passing values in and drawing the result, as `ConfigWindow` does with `SaveDebouncer` and `TabHighlighter` with `TabPulse`. There a test can check it allocates nothing on Linux CI: add a case to `PerFrameAllocationTests` that runs the method for many frames, as `SaveDebouncerDoesNotAllocatePerFrame` does. Run the frames through a path that reaches each branch, or an allocation in the branch it skips goes unnoticed. The test measures up to three runs and passes on the first that allocates nothing, so a stray allocation by the runtime doesn't fail it; the cost is that code which allocates only now and then (a buffer that grows by doubling, a cache that refills) can pass, so keep such code out of the per-frame path.
+
+Chat matching (`NameMatcher`, which also backs `YouWords`) runs on the game thread for every chat line, so its work must grow no faster than the line's length and the number of names, nicknames and custom words. `MatchScalingTests` checks this by counting the characters the matchers read at a size and at double it. It only sees loops that report what they read through `CountSteps`, so any new loop over the text, or library call that scans it, needs a `CountSteps` call too. When a kind of line could make matching slow, add it to the test's `Pieces`.
 
 ## Checking workflows
 

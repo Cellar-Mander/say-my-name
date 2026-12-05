@@ -8,6 +8,7 @@ All notable changes to Say My Name. Versions match the plugin version shown in `
 
 - The plugin's description in `/xlplugins` no longer says the Emote alert includes motion-only emotes. It never did: an emote whose chat message the emoter turned off can't alert.
 - Names, nicknames and custom words now match when Japanese text follows or comes before them with no space, as in "Aliceさん" or "Aliceが来た".
+- Chat lines that repeat the first letter of a name or nickname, such as "aaaaaa…", "a a a a…" or "a-a-a-a…", no longer take far longer to check than other lines of the same length.
 
 ### Changed
 

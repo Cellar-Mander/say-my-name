@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace SayMyName.Core;
 
 /// <summary>
@@ -17,12 +19,20 @@ public sealed class NameMatcher
     private readonly StringComparison comparison;
     // Per part, its letter runs for stretched matching; null when the matcher only matches as written
     private readonly (int Start, int Length)[][]? runs;
+    // Characters read so far, roughly, so a test can check the work grows linearly; never reset
+    private long steps;
 
     /// <summary>The name or phrase list this matcher was built from.</summary>
     public string Source { get; }
     /// <summary>The nickname list this matcher was built from; empty for a phrase matcher.</summary>
     public string Nicknames { get; }
     public bool CaseSensitive { get; }
+    /// <summary>
+    /// Roughly the characters read by matching so far, for checking how the work scales. Only loops that call
+    /// <see cref="CountSteps"/> are counted. Not thread-safe: a matcher shared between threads, such as
+    /// the one in <see cref="YouWords"/>, may lose counts.
+    /// </summary>
+    internal long Steps => steps;
 
     /// <param name="fullName">The character name, e.g. "Alice Smith". Empty matches nothing.</param>
     /// <param name="caseSensitive">
@@ -78,6 +88,7 @@ public sealed class NameMatcher
     {
         // Chat text may use the typographic apostrophe where the name has a straight one, or the
         // reverse; normalising both sides keeps every index the same, so the word checks still hold
+        CountSteps(text.Length);
         // Stryker disable once Block : skips the copy when there is nothing to straighten; the copy finds the same
         if (!text.Contains(CurlyApostrophe))
         {
@@ -87,6 +98,7 @@ public sealed class NameMatcher
         // Stryker disable once Conditional,Equality : the stack and the heap hold the same characters
         Span<char> straight = text.Length <= 512 ? stackalloc char[text.Length] : new char[text.Length];
         text.Replace(straight, CurlyApostrophe, '\'');
+        CountSteps(text.Length);
         return Find(straight, matches);
     }
 
@@ -109,17 +121,26 @@ public sealed class NameMatcher
                 var found = runs == null
                     ? text[offset..].IndexOf(firstWord, comparison)
                     : text[offset..].IndexOf(part.AsSpan(0, 1), StringComparison.OrdinalIgnoreCase);
+                CountSteps(found < 0 ? text.Length - offset : found + 1);
                 if (found < 0)
                 {
                     break;
                 }
 
                 var start = offset + found;
+                // Only a word start is tried: inside a word, a run of the first letter (aaaa) would be read again
+                // from each of its letters
+                if (!StartsWord(text, start))
+                {
+                    offset = start + 1;
+                    continue;
+                }
+
                 var end = runs == null ? MatchWritten(text, start, part) : MatchElongated(text, start, part, runs[p]);
                 if (
                     // Stryker disable once Equality : a match is never empty, so end is -1 or past start
                     end > start
-                    && StartsWord(text, start) && EndsWord(text, end))
+                    && EndsWord(text, end))
                 {
                     if (matches == null)
                     {
@@ -145,6 +166,7 @@ public sealed class NameMatcher
             var space = part.IndexOf(' ', k);
             // Stryker disable once Equality : words are never empty, so space is never 0
             var word = part.AsSpan(k, (space < 0 ? part.Length : space) - k);
+            CountSteps(word.Length);
             if (i + word.Length > text.Length || !text.Slice(i, word.Length).Equals(word, comparison))
             {
                 return -1;
@@ -168,13 +190,14 @@ public sealed class NameMatcher
     }
 
     // The end of the whitespace run at i; -1 if there is none
-    private static int SkipWhitespace(ReadOnlySpan<char> text, int i)
+    private int SkipWhitespace(ReadOnlySpan<char> text, int i)
     {
         var end = i;
         while (end < text.Length && char.IsWhiteSpace(text[end]))
         {
             end++;
         }
+        CountSteps(end - i + 1);
         return end > i ? end : -1;
     }
 
@@ -211,6 +234,7 @@ public sealed class NameMatcher
                 continue;
             }
 
+            CountSteps(runLength);
             if (i + runLength > text.Length || !text.Slice(i, runLength).Equals(part.AsSpan(runStart, runLength), comparison))
             {
                 return -1;
@@ -225,6 +249,7 @@ public sealed class NameMatcher
                 {
                     end++;
                 }
+                CountSteps(end - (i + runLength) + 1);
             }
 
             var copies = end - i;
@@ -239,9 +264,14 @@ public sealed class NameMatcher
 
     // Single letters split by single hyphens or spaces, all the same, in any case: A-L-I-C-E, y o u. The first
     // letter may repeat any number of times (A-A-L-I-C-E), the others as when stretched (A-L-I-I-I-C-E, A-L-I-C-E-E)
-    private static int MatchSpelled(ReadOnlySpan<char> text, int start, string part, (int Start, int Length)[] partRuns)
+    private int MatchSpelled(ReadOnlySpan<char> text, int start, string part, (int Start, int Length)[] partRuns)
     {
-        if (part.Length < 2 || start + 1 >= text.Length || text[start + 1] is not (' ' or '-'))
+        // A single letter right next to the letters, whatever is between them, isn't part of the name: "h a l o"
+        // doesn't spell "al", and neither do "I A-L", "I,A-L" or "A A-L". Checked before the letters are read, so
+        // in "a a a a" each letter after the first is turned down at once instead of reading on to the end.
+        // Before the letters, StartsWord already handles an apostrophe
+        if (part.Length < 2 || start + 1 >= text.Length || text[start + 1] is not (' ' or '-')
+            || (start >= 2 && IsLoneLetter(text, start - 2)))
         {
             return -1;
         }
@@ -264,6 +294,7 @@ public sealed class NameMatcher
                 copies++;
                 i += 2;
             }
+            CountSteps(copies + 1);
             if (copies < runLength || (copies != runLength && copies < 3 && r > 0 && r < partRuns.Length - 1))
             {
                 return -1;
@@ -271,12 +302,10 @@ public sealed class NameMatcher
         }
         var end = i - 1;
 
-        // A single letter right next to the letters, whatever is between them, isn't part of the name: "h a l o"
-        // doesn't spell "al", and neither do "I A-L", "I,A-L" or "A A-L". After the letters, an apostrophe joins
-        // rather than separates, so the word checks handle it ("A-L's"); before them, StartsWord already does
-        var before = start >= 2 && IsLoneLetter(text, start - 2);
+        // Likewise a single letter just after them. There an apostrophe joins rather than separates, so the word
+        // checks handle it ("A-L's")
         var after = end + 1 < text.Length && text[end] != '\'' && IsLoneLetter(text, end + 1);
-        return before || after ? -1 : end;
+        return after ? -1 : end;
     }
 
     // The first letter stuttered with hyphens before the name as written or stretched: R-Rose, r-r-Roooose
@@ -287,9 +316,16 @@ public sealed class NameMatcher
         {
             i += 2;
         }
+        CountSteps((i - start) / 2 + 1);
         // Stryker disable once Conditional,Equality : with no stutter, i is start, where MatchStretched already failed
         return i > start ? MatchStretched(text, i, part, partRuns) : -1;
     }
+
+    // Every loop over the text counts what it reads here, or MatchScalingTests can't see its work grow. Always on:
+    // it adds about 20 ns to a chat line's ~420 ns of matching (5%), measured on Release builds in December 2026.
+    // Stryker skips calls to it (ignore-methods in stryker-config.json), as the count is a measuring aid, not behaviour
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void CountSteps(long n) => steps += n;
 
     private static bool IsLoneLetter(ReadOnlySpan<char> text, int i) =>
         IsWordChar(text[i]) && (i == 0 || !IsWordChar(text[i - 1])) && (i + 1 == text.Length || !IsWordChar(text[i + 1]));
