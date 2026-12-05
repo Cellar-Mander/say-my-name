@@ -11,6 +11,7 @@ public class PerFrameAllocationTests
 {
     // The first runs allocate while the JIT compiles the code, so they don't count
     private const int WarmUpRuns = 3;
+    private const int MeasuredRuns = 3;
     private const int Frames = 100_000;
 
     [Fact]
@@ -75,11 +76,24 @@ public class PerFrameAllocationTests
             runFrames();
         }
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var result = runFrames();
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        // Code that allocates per frame allocates in every run of Frames frames. A one-off allocation
+        // by the runtime on this thread can land in any single run (seen once in the sibling Jaunt
+        // plugin's copy of this test: 2632 bytes in a full run, never reproduced; not yet seen here),
+        // so the test passes on the first run that allocated nothing
+        var allocated = new long[MeasuredRuns];
+        for (var i = 0; i < MeasuredRuns; i++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var result = runFrames();
+            allocated[i] = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        Assert.True(result > 0, "the measured frames should reach the code under test");
-        Assert.Equal(0, allocated);
+            Assert.True(result > 0, "the measured frames should reach the code under test");
+            if (allocated[i] == 0)
+            {
+                return;
+            }
+        }
+
+        Assert.Fail($"every measured run allocated: {string.Join(", ", allocated)} bytes");
     }
 }
