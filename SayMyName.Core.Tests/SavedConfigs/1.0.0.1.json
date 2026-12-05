@@ -1,0 +1,61 @@
+{
+  "$type": "SayMyName.Configuration, SayMyName",
+  "Version": 0,
+  "Triggers": {
+    "$type": "System.Collections.Generic.Dictionary`2[[SayMyName.Core.TriggerKind, SayMyName.Core],[SayMyName.Core.TriggerSettings, SayMyName.Core]], System.Private.CoreLib",
+    "Name": {
+      "$type": "SayMyName.Core.TriggerSettings, SayMyName.Core",
+      "Enabled": true,
+      "Channels": [
+        "CustomEmote",
+        "Yell",
+        "Shout",
+        "Party"
+      ]
+    },
+    "Custom": {
+      "$type": "SayMyName.Core.TriggerSettings, SayMyName.Core",
+      "Enabled": true,
+      "Channels": [
+        "Say",
+        "CustomEmote",
+        "Yell",
+        "Shout",
+        "Party"
+      ]
+    },
+    "Emote": {
+      "$type": "SayMyName.Core.TriggerSettings, SayMyName.Core",
+      "Enabled": true,
+      "Channels": []
+    },
+    "You": {
+      "$type": "SayMyName.Core.TriggerSettings, SayMyName.Core",
+      "Enabled": true,
+      "Channels": []
+    },
+    "TargetSpeaks": {
+      "$type": "SayMyName.Core.TriggerSettings, SayMyName.Core",
+      "Enabled": false,
+      "Channels": []
+    }
+  },
+  "NameCaseSensitive": false,
+  "Nicknames": "Ro\nBig Ro",
+  "CustomWords": "raid\ngood morning",
+  "CustomWordsCaseSensitive": true,
+  "TargetSpeaksOnlyTargetingYou": false,
+  "PlaySound": false,
+  "SoundEffect": 7,
+  "SoundVolume": 40,
+  "CooldownSeconds": 12,
+  "Highlight": false,
+  "HighlightTextColor": 45,
+  "HighlightGlowColor": 0,
+  "HighlightTabs": true,
+  "TabHighlightColor": 31,
+  "ExpandedSections": [
+    1,
+    3
+  ]
+}

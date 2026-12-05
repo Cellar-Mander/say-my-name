@@ -190,7 +190,15 @@ A release is the plugin's `<Version>` in `SayMyName/SayMyName.csproj` (four numb
    dotnet buildingway release prepare 0.1.2.0
    ```
 
-   It makes branch `release-prep/v0.1.2.0` from `origin/main`, sets `<Version>`, dates the Unreleased entries, builds, runs the tests and opens the PR. In the PR, check the list of changes since the last release (⚠ marks plugin code changes with no CHANGELOG entry) and any note that your local Dalamud differs from the one CI builds against (see below). Then merge it. Merging publishes nothing.
+   It makes branch `release-prep/v0.1.2.0` from `origin/main`, sets `<Version>`, dates the Unreleased entries, builds, runs the tests and opens the PR. In the PR, check the list of changes since the last release (⚠ marks plugin code changes with no CHANGELOG entry) and any note that your local Dalamud differs from the one CI builds against (see below).
+
+   Add a settings file as this release saves it, so later releases are tested on loading it. On the `release-prep/v0.1.2.0` branch, run the command below, then add `0.1.2.0` to `Expected` in `SavedConfigTests`, with what its file should load as. Commit both to the PR:
+
+   ```bash
+   python3 SayMyName.Core.Tests/SavedConfigs/save_config.py 0.1.2.0 --ref HEAD
+   ```
+
+   Then merge it. Merging publishes nothing.
 3. Optionally, put it out for testing first (see [Testing builds](#testing-builds)).
 4. Publish it:
 
