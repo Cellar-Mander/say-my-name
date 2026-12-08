@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Game.Config;
 using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Interface;
 using Dalamud.Interface.Components;
@@ -45,9 +44,8 @@ public class ConfigWindow : Window, IDisposable
     private const string EmoteHint =
         "Only works when a chat tab shows standard emotes; emotes used without a log message (motion only) never alert";
 
-    // The UIColor sheet (about 200 rows), with a colour per game theme: Dark, Light, Classic FF, Clear Blue.
-    // Chat draws both text and glow in the theme set in the game's options, so the swatches use it too.
-    private readonly List<(ushort Key, uint[] ByTheme)> sheetColors = [];
+    // The UIColor sheet (about 200 rows), shown in the game's theme (see GameTheme)
+    private readonly List<UIColor> sheetColors = [];
     private readonly Dictionary<ushort, Vector4> colors = [];
     private List<List<ushort>> palette = [];
     private uint? paletteTheme;
@@ -84,8 +82,9 @@ public class ConfigWindow : Window, IDisposable
         configuration = plugin.Configuration;
         alertSound = plugin.AlertSound;
         highlighter = plugin.Highlighter;
-        nicknameEditor = new EntryListEditor("nicknames", configuration.Save);
-        customWordEditor = new EntryListEditor("customWords", configuration.Save);
+        // Each character has its own lists, so there are none to edit until one is logged in
+        nicknameEditor = new EntryListEditor("nicknames", "Log in to a character to edit its nicknames.", configuration.Save);
+        customWordEditor = new EntryListEditor("customWords", "Log in to a character to edit its custom words and phrases.", configuration.Save);
 
         for (var t = 0; t < Triggers.All.Count; t++)
         {
@@ -115,7 +114,7 @@ public class ConfigWindow : Window, IDisposable
         {
             if (row.RowId <= ushort.MaxValue)
             {
-                sheetColors.Add(((ushort)row.RowId, [row.Dark, row.Light, row.ClassicFF, row.ClearBlue]));
+                sheetColors.Add(row);
             }
         }
     }
@@ -123,7 +122,7 @@ public class ConfigWindow : Window, IDisposable
     // Rebuilds the swatches when the game's theme changes (and on first draw)
     private void UpdatePalette()
     {
-        var theme = Plugin.GameConfig.TryGet(SystemConfigOption.ColorThemeType, out uint t) && t < 4 ? t : 0;
+        var theme = GameTheme.Current();
         if (theme == paletteTheme)
         {
             return;
@@ -131,11 +130,11 @@ public class ConfigWindow : Window, IDisposable
 
         paletteTheme = theme;
         colors.Clear();
-        foreach (var (key, byTheme) in sheetColors)
+        foreach (var row in sheetColors)
         {
-            colors[key] = ToVector(byTheme[theme]);
+            colors[(ushort)row.RowId] = ToVector(GameTheme.Color(row, theme));
         }
-        palette = ColorPalette.Arrange(sheetColors.Select(c => (c.Key, c.ByTheme[theme])));
+        palette = ColorPalette.Arrange(sheetColors.Select(row => ((ushort)row.RowId, GameTheme.Color(row, theme))));
     }
 
     // UIColor stores 0xRRGGBBAA
@@ -233,24 +232,22 @@ public class ConfigWindow : Window, IDisposable
                 configuration.Save();
             }
 
-            if (Triggers.All[t] == TriggerKind.Emote)
+            switch (Triggers.All[t])
             {
-                // Alerts come from chat, so say so before someone wonders why an emote they saw stayed silent
-                ImGui.SameLine();
-                ImGuiComponents.HelpMarker(EmoteHint);
-            }
-
-            if (Triggers.All[t] == TriggerKind.Name)
-            {
-                DrawNameOptions(settings.Enabled);
-            }
-            else if (Triggers.All[t] == TriggerKind.Custom)
-            {
-                DrawCustomOptions(settings.Enabled);
-            }
-            else if (Triggers.All[t] == TriggerKind.TargetSpeaks)
-            {
-                DrawTargetSpeaksOptions(settings.Enabled);
+                case TriggerKind.Emote:
+                    // Alerts come from chat, so say so before someone wonders why an emote they saw stayed silent
+                    ImGui.SameLine();
+                    ImGuiComponents.HelpMarker(EmoteHint);
+                    break;
+                case TriggerKind.Name:
+                    DrawNameOptions(settings.Enabled);
+                    break;
+                case TriggerKind.Custom:
+                    DrawCustomOptions(settings.Enabled);
+                    break;
+                case TriggerKind.TargetSpeaks:
+                    DrawTargetSpeaksOptions(settings.Enabled);
+                    break;
             }
         }
     }
@@ -334,28 +331,15 @@ public class ConfigWindow : Window, IDisposable
     {
         using var indent = ImRaii.PushIndent();
         using var disabled = ImRaii.Disabled(!enabled);
-        var caseSensitive = configuration.NameCaseSensitive;
-        if (ImGui.Checkbox("Match case (Rose, but not \"a rose\")", ref caseSensitive))
-        {
-            configuration.NameCaseSensitive = caseSensitive;
-            configuration.Save();
-        }
+        Checkbox("Match case (Rose, but not \"a rose\")", configuration.NameCaseSensitive, static (c, v) => c.NameCaseSensitive = v);
 
         var character = Plugin.PlayerState.ContentId;
         var lists = configuration.ListsFor(character);
-        if (character == 0)
-        {
-            ImGui.TextDisabled(LoggedOutNicknames);
-        }
-        else if (nicknameEditor.Draw("Nicknames, matched like your name", lists.Nicknames, character) is { } nicknames)
+        if (nicknameEditor.Draw("Nicknames, matched like your name", lists.Nicknames, character) is { } nicknames)
         {
             configuration.SetListsFor(character, lists with { Nicknames = nicknames });
         }
     }
-
-    // Each character has its own lists, so there are none to edit until one is logged in
-    private const string LoggedOutNicknames = "Log in to a character to edit its nicknames.";
-    private const string LoggedOutCustomWords = "Log in to a character to edit its custom words and phrases.";
 
     private static readonly string[] TargetSpeaksLabels = ["Every message they send", "Only messages sent while targeting you"];
 
@@ -384,177 +368,19 @@ public class ConfigWindow : Window, IDisposable
     {
         using var indent = ImRaii.PushIndent();
         using var disabled = ImRaii.Disabled(!enabled);
-        var caseSensitive = configuration.CustomWordsCaseSensitive;
-        if (ImGui.Checkbox("Match case##customCase", ref caseSensitive))
-        {
-            configuration.CustomWordsCaseSensitive = caseSensitive;
-            configuration.Save();
-        }
+        Checkbox("Match case##customCase", configuration.CustomWordsCaseSensitive, static (c, v) => c.CustomWordsCaseSensitive = v);
 
         var character = Plugin.PlayerState.ContentId;
         var lists = configuration.ListsFor(character);
-        if (character == 0)
-        {
-            ImGui.TextDisabled(LoggedOutCustomWords);
-        }
-        else if (customWordEditor.Draw("Custom words and phrases", lists.CustomWords, character) is { } words)
+        if (customWordEditor.Draw("Custom words and phrases", lists.CustomWords, character) is { } words)
         {
             configuration.SetListsFor(character, lists with { CustomWords = words });
         }
     }
 
-    /// <summary>
-    /// Edits the logged-in character's nicknames or custom words list as a row per entry, holding the list to
-    /// <see cref="ConfigurationBase.MaxListEntries"/> and each entry to <see cref="ConfigurationBase.MaxEntryLength"/>.
-    /// A list over either cap (hand-edited settings) keeps its entries until the player removes or edits them.
-    /// </summary>
-    private sealed class EntryListEditor(string id, System.Action save)
-    {
-        // Rows shown before the list scrolls, so a full list doesn't push the channel table off the window
-        private const int VisibleRows = 4;
-        // A UTF-16 character takes at most 3 bytes of UTF-8, so the buffer never cuts below MaxEntryLength characters
-        private const int EntryBufferBytes = Configuration.MaxEntryLength * 3;
-
-        private const FontAwesomeIcon RemoveIcon = FontAwesomeIcon.Times;
-        private static readonly string CapsTooltip =
-            $"Up to {Configuration.MaxListEntries} entries, each up to {Configuration.MaxEntryLength} characters";
-
-        private string? source;
-        // The character whose list the rows hold: two characters' lists can be the same string, such as both empty
-        private ulong owner;
-        private List<string> entries = [];
-        private int focusRow = -1;
-        private string? countLabel;
-        private int countLabelFor = -1;
-
-        /// <summary>Draws the list under its label; returns the edited list when it changed, else null.</summary>
-        public string? Draw(string label, string saved, ulong character)
-        {
-            // Rebuilt only when the list changed elsewhere (loaded, self-test, another character), so a just-added blank row stays
-            if (!ReferenceEquals(source, saved) || owner != character)
-            {
-                entries = EntryList.Split(saved);
-                source = saved;
-                owner = character;
-            }
-
-            if (countLabelFor != entries.Count)
-            {
-                countLabel = $"{label} ({entries.Count}/{Configuration.MaxListEntries}):";
-                countLabelFor = entries.Count;
-            }
-            ImGui.TextUnformatted(countLabel);
-
-            using var pushedId = ImRaii.PushId(id);
-            var changed = false;
-            // Removing saves at once; typing saves when the entry loses focus
-            var saveNow = false;
-            var removeRow = -1;
-            if (entries.Count > 0)
-            {
-                var rowHeight = ImGui.GetFrameHeightWithSpacing();
-                using var child = ImRaii.Child("##rows", new Vector2(-1, Math.Min(entries.Count, VisibleRows) * rowHeight));
-                // The icon font is wider than the frame is high, so measure the button rather than assume it square
-                float removeWidth;
-                using (ImRaii.PushFont(UiBuilder.IconFont))
-                {
-                    removeWidth = ImGui.CalcTextSize(RemoveIcon.ToIconString()).X;
-                }
-                removeWidth += ImGui.GetStyle().FramePadding.X * 2 + ImGui.GetStyle().ItemSpacing.X;
-                for (var i = 0; i < entries.Count; i++)
-                {
-                    using var rowId = ImRaii.PushId(i);
-                    if (i == focusRow)
-                    {
-                        ImGui.SetKeyboardFocusHere();
-                        ImGui.SetScrollHereY(1f);
-                        focusRow = -1;
-                    }
-                    var entry = entries[i];
-                    ImGui.SetNextItemWidth(-removeWidth);
-                    if (ImGui.InputText("##entry", ref entry, EntryBufferBytes, ImGuiInputTextFlags.CallbackEdit, CapEntryLength))
-                    {
-                        entries[i] = entry;
-                        changed = true;
-                    }
-                    // Saved once editing ends rather than on every keystroke
-                    if (ImGui.IsItemDeactivatedAfterEdit())
-                    {
-                        save();
-                    }
-                    ImGui.SameLine();
-                    if (ImGuiComponents.IconButton(RemoveIcon))
-                    {
-                        removeRow = i;
-                    }
-                }
-            }
-
-            if (removeRow >= 0)
-            {
-                entries.RemoveAt(removeRow);
-                changed = saveNow = true;
-            }
-
-            // Blank entries stay until the window closes, but only one at a time can wait at the end
-            var lastBlank = entries.Count > 0 && string.IsNullOrWhiteSpace(entries[^1]);
-            using (ImRaii.Disabled(lastBlank || entries.Count >= Configuration.MaxListEntries))
-            {
-                if (ImGui.Button("Add"))
-                {
-                    entries.Add("");
-                    focusRow = entries.Count - 1;
-                    changed = true;
-                }
-            }
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            {
-                ImGui.SetTooltip(lastBlank ? "Fill in the empty entry first" : CapsTooltip);
-            }
-
-            if (!changed)
-            {
-                return null;
-            }
-            source = EntryList.Join(entries);
-            if (saveNow)
-            {
-                save();
-            }
-            return source;
-        }
-
-        /// <summary>Drops blank entries, as the window closes; returns the list without them when there were any, else null.</summary>
-        public string? DropBlanks(string saved, ulong character)
-        {
-            // Entries from before the list changed elsewhere (self-test, another character) are stale; Split drops blanks on load anyway
-            if (!ReferenceEquals(source, saved) || owner != character || entries.RemoveAll(string.IsNullOrWhiteSpace) == 0)
-            {
-                return null;
-            }
-            return source = EntryList.Join(entries);
-        }
-
-        // Cuts an edit, typed or pasted, back to MaxEntryLength characters
-        private static int CapEntryLength(ImGuiInputTextCallbackDataPtr data)
-        {
-            var keep = EntryList.Utf8PrefixLength(data.BufTextSpan, Configuration.MaxEntryLength);
-            if (keep < data.BufTextLen)
-            {
-                data.DeleteChars(keep, data.BufTextLen - keep);
-            }
-            return 0;
-        }
-    }
-
     private void DrawSoundOptions()
     {
-        var playSound = configuration.PlaySound;
-        if (ImGui.Checkbox("Play a sound", ref playSound))
-        {
-            configuration.PlaySound = playSound;
-            configuration.Save();
-        }
+        var playSound = Checkbox("Play a sound", configuration.PlaySound, static (c, v) => c.PlaySound = v);
 
         using var indent = ImRaii.PushIndent();
         using var disabled = ImRaii.Disabled(!playSound);
@@ -607,12 +433,7 @@ public class ConfigWindow : Window, IDisposable
 
     private void DrawHighlightOptions()
     {
-        var highlight = configuration.Highlight;
-        if (ImGui.Checkbox("Colour the words that set off an alert in chat", ref highlight))
-        {
-            configuration.Highlight = highlight;
-            configuration.Save();
-        }
+        var highlight = Checkbox("Colour the words that set off an alert in chat", configuration.Highlight, static (c, v) => c.Highlight = v);
         ImGui.SameLine();
         ImGuiComponents.HelpMarker("Your name and nicknames, custom words, and 'you' words from someone targeting you");
 
@@ -621,7 +442,7 @@ public class ConfigWindow : Window, IDisposable
         using (ImRaii.Disabled(!highlight))
         {
             var textColor = configuration.HighlightTextColor;
-            if (DrawColorPicker(TextPicker, ref textColor, colors, palette))
+            if (DrawColorPicker(TextPicker, ref textColor))
             {
                 configuration.HighlightTextColor = textColor;
                 configuration.Save();
@@ -629,7 +450,7 @@ public class ConfigWindow : Window, IDisposable
 
             ImGui.SameLine();
             var glowColor = configuration.HighlightGlowColor;
-            if (DrawColorPicker(GlowPicker, ref glowColor, colors, palette))
+            if (DrawColorPicker(GlowPicker, ref glowColor))
             {
                 configuration.HighlightGlowColor = glowColor;
                 configuration.Save();
@@ -639,17 +460,13 @@ public class ConfigWindow : Window, IDisposable
             DrawHighlightPreview();
         }
 
-        var highlightTabs = configuration.HighlightTabs;
-        if (ImGui.Checkbox("Colour the chat tabs an alert arrives in, until opened", ref highlightTabs))
-        {
-            configuration.HighlightTabs = highlightTabs;
-            configuration.Save();
-        }
+        var highlightTabs = Checkbox("Colour the chat tabs an alert arrives in, until opened", configuration.HighlightTabs,
+            static (c, v) => c.HighlightTabs = v);
 
         using var indent = ImRaii.PushIndent();
         using var disabled = ImRaii.Disabled(!highlightTabs);
         var tabColor = configuration.TabHighlightColor;
-        if (DrawColorPicker(TabPicker, ref tabColor, colors, palette, allowNone: false))
+        if (DrawColorPicker(TabPicker, ref tabColor, allowNone: false))
         {
             configuration.TabHighlightColor = tabColor;
             configuration.Save();
@@ -681,7 +498,7 @@ public class ConfigWindow : Window, IDisposable
     }
 
     /// <summary>A swatch that opens a grid of the palette's colours, plus None if allowed. True when one is picked.</summary>
-    private static bool DrawColorPicker(PickerIds ids, ref ushort key, Dictionary<ushort, Vector4> colors, List<List<ushort>> palette, bool allowNone = true)
+    private bool DrawColorPicker(PickerIds ids, ref ushort key, bool allowNone = true)
     {
         var swatch = new Vector2(ImGui.GetFrameHeight());
         if (key != Configuration.NoColor && colors.TryGetValue(key, out var current))
@@ -742,6 +559,17 @@ public class ConfigWindow : Window, IDisposable
             }
         }
         return picked;
+    }
+
+    // A checkbox for a setting, saved when toggled; returns the setting after this frame. A static lambda for set, so nothing allocates per frame
+    private bool Checkbox(string label, bool value, Action<Configuration, bool> set)
+    {
+        if (ImGui.Checkbox(label, ref value))
+        {
+            set(configuration, value);
+            configuration.Save();
+        }
+        return value;
     }
 
     private static string TriggerLabel(TriggerKind kind) => kind switch

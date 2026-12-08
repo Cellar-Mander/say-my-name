@@ -57,14 +57,7 @@ public sealed class AlertSound(Configuration configuration)
         if (configuration.PlaySound
             && cooldown.TryFire(Environment.TickCount64, TimeSpan.FromSeconds(configuration.CooldownSeconds)))
         {
-            if (Alerted != null)
-            {
-                Alerted();
-            }
-            else
-            {
-                Play();
-            }
+            (Alerted ?? Play)();
         }
     }
 

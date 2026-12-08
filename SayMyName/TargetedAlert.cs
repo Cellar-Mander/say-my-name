@@ -128,8 +128,7 @@ public sealed class TargetedAlert : IDisposable
             return;
         }
 
-        var emote = channel == ChatChannel.StandardEmote;
-        if (!TriggerListens(emote ? TriggerKind.Emote : TriggerKind.You, channel)
+        if (!TriggerListens(TargetedRules.KindFor(channel), channel)
             || ChatLines.IsFromYou(message, Plugin.PlayerState.CharacterName))
         {
             return;
@@ -148,7 +147,7 @@ public sealed class TargetedAlert : IDisposable
     private bool SenderTargetsYou(IChatMessage message)
     {
         var link = ChatLines.SenderLink(message);
-        var name = link?.PlayerName ?? ChatSender.Name(ChatLines.OriginalSenderText(message)).ToString();
+        var name = ChatLines.SenderName(message, link);
         if (FakeTargetingYou?.Invoke(name) == true)
         {
             return true;
@@ -177,7 +176,7 @@ public sealed class TargetedAlert : IDisposable
     private bool SenderIsYourTarget(IChatMessage message, bool targetingYou)
     {
         var link = ChatLines.SenderLink(message);
-        var name = link?.PlayerName ?? ChatSender.Name(ChatLines.OriginalSenderText(message)).ToString();
+        var name = ChatLines.SenderName(message, link);
         if (FakeYourTarget?.Invoke(name) == true)
         {
             return !targetingYou || FakeTargetingYou?.Invoke(name) == true;

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
-using Dalamud.Game.Config;
 using FFXIVClientStructs.FFXIV.Client.Graphics;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Arrays;
@@ -228,15 +227,8 @@ public sealed unsafe class TabHighlighter : IDisposable
     // The UIColor row in the game's current theme, as the settings window's swatches show it, as 0xRRGGBB
     private uint TabColor()
     {
-        var theme = Plugin.GameConfig.TryGet(SystemConfigOption.ColorThemeType, out uint t) && t < 4 ? t : 0;
         var row = Plugin.DataManager.GetExcelSheet<UIColor>().GetRowOrDefault(configuration.TabHighlightColor);
-        var rgba = row is not { } r ? 0xFFFFFFFF : theme switch
-        {
-            1 => r.Light,
-            2 => r.ClassicFF,
-            3 => r.ClearBlue,
-            _ => r.Dark,
-        };
+        var rgba = row is { } r ? GameTheme.Color(r, GameTheme.Current()) : 0xFFFFFFFF;
         return rgba >> 8;
     }
 }

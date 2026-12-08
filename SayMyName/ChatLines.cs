@@ -25,7 +25,11 @@ public static class ChatLines
             : ChatSender.Is(OriginalSenderText(message), you);
     }
 
-    public static string OriginalSenderText(IChatMessage message) => message.OriginalSender.ExtractText();
+    /// <summary>The sender's name: from <paramref name="link"/>, the line's <see cref="SenderLink"/>, if it has one, else from the sender text.</summary>
+    public static string SenderName(IChatMessage message, PlayerPayload? link) =>
+        link?.PlayerName ?? ChatSender.Name(OriginalSenderText(message)).ToString();
+
+    private static string OriginalSenderText(IChatMessage message) => message.OriginalSender.ExtractText();
 
     public static PlayerPayload? SenderLink(IChatMessage message) =>
         message.Sender.Payloads.OfType<PlayerPayload>().FirstOrDefault();

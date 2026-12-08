@@ -48,9 +48,8 @@ public static class TargetedRules
     public static TargetedOutcome? Decide<TLine>(ConfigurationBase configuration, bool tabsEnabled, ChatChannel channel, ref TLine line)
         where TLine : ITargetedLine
     {
-        // Emote and You listen on channels the other can't use, so the channel says which of them this is
-        var emote = channel == ChatChannel.StandardEmote;
-        var kind = emote ? TriggerKind.Emote : TriggerKind.You;
+        var kind = KindFor(channel);
+        var emote = kind == TriggerKind.Emote;
         var targeted = (configuration.PlaySound || tabsEnabled) && Listens(configuration, kind, channel);
         // Sound only, so nothing to do with sounds off
         var targetSpeaks = configuration.PlaySound && Listens(configuration, TriggerKind.TargetSpeaks, channel);
@@ -66,6 +65,11 @@ public static class TargetedRules
         var targetSpoke = targetSpeaks && !fromYou && line.SenderIsYourTarget(configuration.TargetSpeaksOnlyTargetingYou);
         return new TargetedOutcome(kind, fromYou, matched, targetSpoke);
     }
+
+    /// <summary>Which of the Emote and You triggers a line on <paramref name="channel"/> is for.</summary>
+    // Emote and You listen on channels the other can't use, so the channel says which of them this is
+    public static TriggerKind KindFor(ChatChannel channel) =>
+        channel == ChatChannel.StandardEmote ? TriggerKind.Emote : TriggerKind.You;
 
     private static bool Listens(ConfigurationBase configuration, TriggerKind kind, ChatChannel channel) =>
         Triggers.Listens(kind, configuration.Triggers[kind], channel);
