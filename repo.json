@@ -26,9 +26,12 @@
     "AcceptsFeedback": true,
     "DownloadLinkInstall": "https://github.com/Cellar-Mander/say-my-name/releases/download/v1.0.0.1/SayMyName.zip",
     "DownloadLinkUpdate": "https://github.com/Cellar-Mander/say-my-name/releases/download/v1.0.0.1/SayMyName.zip",
-    "DownloadLinkTesting": "https://github.com/Cellar-Mander/say-my-name/releases/download/v1.0.0.1/SayMyName.zip",
+    "DownloadLinkTesting": "https://github.com/Cellar-Mander/say-my-name/releases/download/v2.0.0.0-rc1/SayMyName.zip",
     "IsHide": false,
     "IsTestingExclusive": false,
-    "LastUpdate": 1793775252
+    "LastUpdate": 1796691332,
+    "TestingAssemblyVersion": "2.0.0.0",
+    "TestingDalamudApiLevel": 15,
+    "TestingChangelog": "Fixed:\n\n• The plugin's description in /xlplugins no longer says the Emote alert includes motion-only emotes. It never did: an emote whose chat message the emoter turned off can't alert.\n• Names, nicknames and custom words now match when Japanese text follows or comes before them with no space, as in \"Aliceさん\" or \"Aliceが来た\".\n• Chat lines that repeat the first letter of a name or nickname, such as \"aaaaaa…\", \"a a a a…\" or \"a-a-a-a…\", no longer take far longer to check than other lines of the same length.\n\nChanged:\n\n• Nicknames and custom words are now kept per character. Settings shows and edits only the logged-in character's lists, and only that character's lists alert and colour chat. The nicknames and custom words saved by earlier versions are discarded, so each character starts with empty lists.\n• Dragging the Volume or Quiet time slider saves the settings once it settles, instead of on every frame of the drag.\n• Say My Name is now licensed under the GNU AGPL, version 3 or later, instead of the MIT License. Earlier releases stay under MIT."
   }
 ]
