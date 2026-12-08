@@ -4,6 +4,8 @@ All notable changes to Say My Name. Versions match the plugin version shown in `
 
 ## Unreleased
 
+## 2.0.0.0 - 2026-12-08
+
 ### Fixed
 
 - The plugin's description in `/xlplugins` no longer says the Emote alert includes motion-only emotes. It never did: an emote whose chat message the emoter turned off can't alert.
