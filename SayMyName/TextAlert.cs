@@ -39,18 +39,18 @@ public sealed class TextAlert : IDisposable
 
     private void OnChatMessage(IChatMessage message)
     {
-        if (!(configuration.PlaySound || tabs.Enabled) || !Listening(message, out var channel, out var listening, out var you, out var fromYou))
+        if (!(configuration.PlaySound || tabs.Enabled) || Listening(message) is not { } line)
         {
             return;
         }
 
         var text = message.Message.TextValue;
-        var (nameMatched, customMatched) = rules.Match(listening, fromYou, text, you, CurrentLists());
+        var (nameMatched, customMatched) = rules.Match(line.Listening, line.FromYou, text, line.You, CurrentLists());
 
         if (Plugin.Log.MinimumLogLevel <= LogEventLevel.Verbose)
         {
-            Plugin.Log.Verbose($"Name/Custom trigger: {channel} source={message.SourceKind} sender={ChatLines.Escape(message.Sender.TextValue)} " +
-                $"fromYou={fromYou} name={nameMatched} custom={customMatched} text={ChatLines.Escape(text)}");
+            Plugin.Log.Verbose($"Name/Custom trigger: {line.Channel} source={message.SourceKind} sender={ChatLines.Escape(message.Sender.TextValue)} " +
+                $"fromYou={line.FromYou} name={nameMatched} custom={customMatched} text={ChatLines.Escape(text)}");
         }
 
         if (nameMatched || customMatched)
@@ -62,48 +62,43 @@ public sealed class TextAlert : IDisposable
 
     private void OnCheckMessageHandled(IHandleableChatMessage message)
     {
-        if (!highlighter.Enabled
-            || !Listening(message, out _, out var listening, out var you, out var fromYou)
-            || fromYou)
+        if (!highlighter.Enabled || Listening(message) is not { FromYou: false } line)
         {
             return;
         }
 
         var text = highlighter.Begin(message.Message);
         var lists = CurrentLists();
-        if (listening.Name)
+        if (line.Listening.Name)
         {
-            rules.NameMatcherFor(you, lists).FindAll(text, highlighter.Matches);
+            rules.NameMatcherFor(line.You, lists).FindAll(text, highlighter.Matches);
         }
-        if (listening.Custom)
+        if (line.Listening.Custom)
         {
             rules.CustomMatcherFor(lists).FindAll(text, highlighter.Matches);
         }
         highlighter.Apply(message);
     }
 
-    // Whether either text trigger listens on this line's channel, and which
-    private bool Listening(IChatMessage message, out ChatChannel channel, out TextTriggers listening, out string you, out bool fromYou)
+    // A line on a channel either text trigger listens on: which of them listen, and who sent it
+    private readonly record struct TextLine(ChatChannel Channel, TextTriggers Listening, string You, bool FromYou);
+
+    // Null when neither text trigger listens on the line's channel
+    private TextLine? Listening(IChatMessage message)
     {
-        listening = default;
-        fromYou = false;
-        you = "";
-        if (ChatChannels.FromChatType(message.LogKind) is not { } c)
+        if (ChatChannels.FromChatType(message.LogKind) is not { } channel)
         {
-            channel = default;
-            return false;
+            return null;
         }
 
-        channel = c;
-        listening = rules.Listening(channel);
+        var listening = rules.Listening(channel);
         if (!listening.Any)
         {
-            return false;
+            return null;
         }
 
-        you = Plugin.PlayerState.CharacterName;
-        fromYou = ChatLines.IsFromYou(message, you);
-        return true;
+        var you = Plugin.PlayerState.CharacterName;
+        return new TextLine(channel, listening, you, ChatLines.IsFromYou(message, you));
     }
 
     // The logged-in character's lists; empty when none is logged in
