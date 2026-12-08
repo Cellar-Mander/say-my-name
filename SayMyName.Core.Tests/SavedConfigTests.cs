@@ -51,6 +51,7 @@ public class SavedConfigTests
         ["0.1.1.0"] = new(Emote: true, TargetSpeaks: false, Volume: 100, HighlightTabs: true, TabColour: 31, ListsPerCharacter: false),
         ["1.0.0.0-rc1"] = new(Emote: true, TargetSpeaks: false, Volume: 100, HighlightTabs: true, TabColour: 31, ListsPerCharacter: false),
         ["1.0.0.1"] = new(Emote: true, TargetSpeaks: false, Volume: 40, HighlightTabs: true, TabColour: 31, ListsPerCharacter: false),
+        ["2.0.0.0"] = new(Emote: true, TargetSpeaks: false, Volume: 40, HighlightTabs: true, TabColour: 31, ListsPerCharacter: true),
     };
 
     public static TheoryData<string> Releases => [.. Expected.Keys];
