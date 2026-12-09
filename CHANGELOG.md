@@ -4,6 +4,10 @@ All notable changes to Say My Name. Versions match the plugin version shown in `
 
 ## Unreleased
 
+### Changed
+
+- Internal code clean-up with no change in behaviour.
+
 ## 2.0.0.0 - 2026-12-08
 
 ### Fixed
