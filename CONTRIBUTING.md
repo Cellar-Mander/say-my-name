@@ -48,14 +48,14 @@ dotnet test SayMyName.Core.Tests
 
 CI runs these tests on Linux for pushes and PRs to `main`.
 
-Mutation testing checks whether those tests would catch plausible faults: [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/) makes small changes to `SayMyName.Core` and reruns the tests against each one. It runs on every PR that touches `SayMyName.Core` or its tests, but only on mutants in code or tests the PR changed. A maintainer can run it in full: on `main` from Actions → Mutation → Run workflow, or on a PR by labelling it `mutation`, e.g. when it deletes tests. It is advisory only, with no score threshold, and triaging what it finds (below) is the maintainer's job: you don't need to do it for your PR, though you're welcome to. To run Stryker locally, go through `dotnet buildingway stryker`, which caps its runners and memory to fit the machine so a runaway mutant can't freeze it, and takes the same arguments as `dotnet stryker`:
+Mutation testing checks whether those tests would catch plausible faults: [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/) makes small changes to `SayMyName.Core` and reruns the tests against each one. It runs on every PR that touches `SayMyName.Core` or its tests, but only on mutants in the code the PR changed. A maintainer can run it in full: on `main` from Actions → Mutation → Run workflow, or on a PR by labelling it `mutation`, e.g. when it deletes or weakens tests. It is advisory only, with no score threshold, and triaging what it finds (below) is the maintainer's job: you don't need to do it for your PR, though you're welcome to. To run Stryker locally, go through `dotnet buildingway stryker`, which caps its runners and memory to fit the machine so a runaway mutant can't freeze it, and takes the same arguments as `dotnet stryker`:
 
 ```bash
 dotnet tool restore
 cd SayMyName.Core.Tests && dotnet buildingway stryker --mutate "**/NameMatcher.cs"
 ```
 
-`--since:main` limits a local run to your changes like on PRs, but only in a regular clone: in a git worktree Stryker diffs the main checkout instead.
+`--since:main` limits a local run to the files you changed and the mutants your changed tests cover, but only in a regular clone: in a git worktree Stryker diffs the main checkout instead.
 
 Before merging a Core PR, check the PR run's summary for surviving mutants, which are the faults the tests missed, and for "no coverage" ones, whose line no test reaches. The full HTML and JSON reports are under `StrykerOutput/`, or in the `mutation-report` artifact in CI. `dotnet buildingway mutant-triage` lists them and records what became of each one.
 
@@ -206,7 +206,7 @@ A release is the plugin's `<Version>` in `SayMyName/SayMyName.csproj` (four numb
    dotnet buildingway release publish 0.1.2.0
    ```
 
-   This runs the Release workflow on `main` (also under Actions → Release → Run workflow, channel `stable`). It tags `main` `v0.1.2.0`, builds, creates the GitHub release with the version's CHANGELOG section as its notes (also put as plain text in the manifest, for the plugin installer's Changelogs), and opens a PR titled "Update repo.json for v0.1.2.0". It refuses if `v0.1.2.0` exists or if Unreleased has entries, which would be left out of the notes: move them under the `## 0.1.2.0` heading in a PR first.
+   This runs the Release workflow on `main` (also under Actions → Release → Run workflow, channel `stable`). It runs the tests and stops if any fail, then tags `main` `v0.1.2.0`, builds, creates the GitHub release with the version's CHANGELOG section as its notes (also put as plain text in the manifest, for the plugin installer's Changelogs), and opens a PR titled "Update repo.json for v0.1.2.0". It refuses if `v0.1.2.0` exists or if Unreleased has entries, which would be left out of the notes: move them under the `## 0.1.2.0` heading in a PR first.
 5. Check that PR's version and download links, then merge it. The workflow starts the required checks on it itself; the PR's own runs may wait under "Approve and run workflows", which merging doesn't need.
 6. Check what installs get (raw.githubusercontent.com caches `repo.json` for a few minutes, so a just-merged PR can still show the old version):
 
@@ -222,7 +222,7 @@ A testing build is offered only to installs that opt in: in `/xlsettings` → Ex
 dotnet buildingway release publish 0.1.2.0 --testing
 ```
 
-The workflow (channel `testing`) tags `main` `v0.1.2.0-rc1`, creates a prerelease and opens the `repo.json` PR. That PR sets only the testing fields (`TestingAssemblyVersion`, `TestingDalamudApiLevel`, `DownloadLinkTesting`, `TestingChangelog`); check that the stable fields are unchanged, then merge it and check it with `dotnet buildingway release verify 0.1.2.0-rc1`. Its notes are the version's CHANGELOG section with any Unreleased entries above it.
+The workflow (channel `testing`) also runs the tests first, then tags `main` `v0.1.2.0-rc1`, creates a prerelease and opens the `repo.json` PR. That PR sets only the testing fields (`TestingAssemblyVersion`, `TestingDalamudApiLevel`, `DownloadLinkTesting`, `TestingChangelog`); check that the stable fields are unchanged, then merge it and check it with `dotnet buildingway release verify 0.1.2.0-rc1`. Its notes are the version's CHANGELOG section with any Unreleased entries above it.
 
 Dalamud updates an install only to a higher version than it has, so each testing build needs its own `<Version>`: one already out for testing is refused. To fix something found in testing, merge the fix to `main` as usual (its CHANGELOG entry goes under Unreleased), then bump the fourth number and publish that:
 
